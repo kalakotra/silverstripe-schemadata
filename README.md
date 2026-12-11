@@ -30,7 +30,7 @@ The module adds `SchemaExtension` to `ContentController`. On every request it ch
 | `OrganizationSchema` | Organization | Company / organization |
 | `LocalBusinessSchema` | LocalBusiness | Local business with address and geo coordinates |
 | `ProductSchema` | Product | Product with price and availability |
-| `SeminarSchema` | EducationEvent | Single seminar / education session |
+| `SeminarSchema` | Course (+ CourseInstance) / Event | Seminar with one concrete date as `hasCourseInstance` |
 | `EventSeriesSchema` | EventSeries | Listing page with multiple dates of the same event |
 
 ---
@@ -92,17 +92,18 @@ class SeminarListingPage extends Page implements EventSeriesProvider
 
         return $seminar->UpcomingDates()->map(
             fn($date) => new SeminarSchema(
-                title:          $seminar->Title,
-                startDate:      $date->dbObject('StartDate')->Rfc3339(),
-                endDate:        $date->dbObject('EndDate')->Rfc3339(),
-                url:            $date->SeminarPage()->AbsoluteLink(),
-                seriesUrl:      $this->AbsoluteLink(),
-                lecturerName:   $seminar->LecturerName,
-                attendanceMode: $seminar->AttendanceMode,
+                title:           $seminar->Title,
+                startDate:       $date->dbObject('StartDate')->Rfc3339(),
+                endDate:         $date->dbObject('EndDate')->Rfc3339(),
+                url:             $date->SeminarPage()->AbsoluteLink(),
+                registrationUrl: $date->RegistrationLink(),
+                seriesUrl:       $this->AbsoluteLink(),
+                organizer:       ['@type' => 'Person', 'name' => $seminar->LecturerName],
+                attendanceMode:  $seminar->AttendanceMode,
                 location: [
-                    'name'   => $date->VenueName,
-                    'street' => $date->Street,
-                    'city'   => $date->City,
+                    '@type'   => 'Place',
+                    'name'    => $date->VenueName,
+                    'address' => ['@type' => 'PostalAddress', 'streetAddress' => $date->Street, 'addressLocality' => $date->City],
                 ],
                 price:   (float) $seminar->Price,
                 soldOut: $date->Seats === 0,
@@ -126,17 +127,22 @@ class SeminarPage extends Page implements SchemaProvider
         $seminar = $date->Seminar();
 
         return (new SeminarSchema(
-            title:          $seminar->Title,
-            startDate:      $date->dbObject('StartDate')->Rfc3339(),
-            endDate:        $date->dbObject('EndDate')->Rfc3339(),
-            url:            $this->AbsoluteLink(),
-            seriesUrl:      $this->Parent()->AbsoluteLink(),
-            lecturerName:   $seminar->LecturerName,
-            attendanceMode: $seminar->AttendanceMode,
+            context:         true,
+            type:            ['Course'],
+            title:           $seminar->Title,
+            description:     $seminar->Summary,
+            startDate:       $date->dbObject('StartDate')->Rfc3339(),
+            endDate:         $date->dbObject('EndDate')->Rfc3339(),
+            url:             $this->AbsoluteLink(),
+            registrationUrl: $date->RegistrationLink(),
+            seriesUrl:       $this->Parent()->AbsoluteLink(),
+            organizer:       ['@type' => 'Organization', 'name' => 'My Company Ltd.'],
+            provider:        ['@type' => 'Organization', 'name' => 'My Company Ltd.'],
+            attendanceMode:  $seminar->AttendanceMode,
             location: [
-                'name'   => $date->VenueName,
-                'street' => $date->Street,
-                'city'   => $date->City,
+                '@type'   => 'Place',
+                'name'    => $date->VenueName,
+                'address' => ['@type' => 'PostalAddress', 'streetAddress' => $date->Street, 'addressLocality' => $date->City],
             ],
             price:   (float) $seminar->Price,
             soldOut: $date->Seats === 0,
@@ -149,13 +155,20 @@ class SeminarPage extends Page implements SchemaProvider
 
 ## SeminarSchema: Location Format
 
+`location` is passed through as a ready schema.org object.
+
 **Offline:**
 ```php
 location: [
+    '@type'   => 'Place',
     'name'    => 'Venue name',
-    'street'  => 'Main Street 1',
-    'city'    => 'Sarajevo',
-    'country' => 'BA', // default
+    'address' => [
+        '@type'           => 'PostalAddress',
+        'streetAddress'   => 'Main Street 1',
+        'postalCode'      => '3100',
+        'addressLocality' => 'St. Pölten',
+        'addressCountry'  => 'AT',
+    ],
 ]
 ```
 
@@ -163,18 +176,8 @@ location: [
 ```php
 attendanceMode: 'online',
 location: [
-    'streamUrl' => 'https://zoom.us/j/...',
-]
-```
-
-**Mixed:**
-```php
-attendanceMode: 'mixed',
-location: [
-    'name'      => 'Venue name',
-    'street'    => 'Main Street 1',
-    'city'      => 'Sarajevo',
-    'streamUrl' => 'https://zoom.us/j/...',
+    '@type' => 'VirtualLocation',
+    'url'   => 'https://zoom.us/j/...',
 ]
 ```
 
@@ -222,6 +225,20 @@ public function getSchemaData(): array
     // ...
 }
 ```
+
+---
+
+## Upgrading from 1.x
+
+- `SeminarSchema` has a new constructor: `lecturerName` was removed; `registrationUrl` is required;
+  `organizer`, `provider` and `location` are ready schema.org arrays; new `context` and `type` (default `['Event']`).
+  The date is rendered as `hasCourseInstance` (CourseInstance) and the default currency is `EUR`.
+- `OrganizationSchema` always outputs `@id` (defaults to `<url>#organization`) and accepts `subOrganization`
+  (array of `SchemaProvider`, e.g. `LocalBusinessSchema` with `context: false`).
+- `LocalBusinessSchema`: `street` and `city` are now optional; new `context`, `logo`, `address` (ready PostalAddress,
+  takes precedence) and `parentOrganization`. Existing positional calls keep working.
+- `ItemListSchema` items accept `type`, `startDate`, `endDate`, `attendanceMode`, `location` and `organizer`.
+- `SiteConfig` gets `OrganisationStreet`, `OrganisationPostalCode` and `OrganisationCity` (run `sake db:build`).
 
 ---
 

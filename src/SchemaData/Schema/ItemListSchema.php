@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kalakotra\SchemaData\Schema;
 
 use Kalakotra\SchemaData\SchemaProvider;
+use SilverStripe\SiteConfig\SiteConfig;
 
 /**
  * Schema.org/ItemList
@@ -44,14 +45,19 @@ use Kalakotra\SchemaData\SchemaProvider;
 final class ItemListSchema implements SchemaProvider
 {
     /**
-     * @param array<int, array{url: string, name?: string, description?: string, imageUrl?: string}> $items
-    *   Each item must include 'url'. 'name', 'description', and 'imageUrl' are optional.
+     * @param array<int, array{url: string, name?: string, description?: string, imageUrl?: string, startDate?: string}> $items
+    *   Each item must include 'url'. 'name', 'description', 'imageUrl', and 'startDate' are optional.
      */
     public function __construct(
         private readonly string $name,
         private readonly string $url,
         private readonly array  $items,
         private readonly string $description = '',
+        private readonly string $startDate = '',
+        private readonly string $endDate = '',
+        private readonly string $attendanceMode = 'offline',
+        private readonly array  $location = [],
+        private readonly array  $organizer = [],
     ) {}
 
     public function getSchemaData(): array
@@ -104,12 +110,103 @@ final class ItemListSchema implements SchemaProvider
                     'name'  => $item['name'],
                 ];
 
+                if ($type === 'EducationEvent') {
+                    // add offering details for EducationEvent
+                    $thing['offers'] = [
+                        "@type" => "Offer",
+                        "price" => "0",
+                        "priceCurrency" => "EUR",
+                        "availability" => "https://schema.org/InStock",
+                    ];
+                }
+
                 if (!empty($item['description'])) {
                     $thing['description'] = $item['description'];
                 }
 
                 if (!empty($item['imageUrl'])) {
                     $thing['image'] = $item['imageUrl'];
+                }
+
+                if (!empty($item['startDate'])) {
+                    $thing['startDate'] = $item['startDate'];
+                }
+
+                if (!empty($item['endDate'])) {
+                    $thing['endDate'] = $item['endDate'];
+                }
+
+                if (!empty($item['attendanceMode'])) {
+                    $thing['eventAttendanceMode'] = match ($item['attendanceMode']) {
+                        'online' => 'https://schema.org/OnlineEventAttendanceMode',
+                        'mixed'  => 'https://schema.org/MixedEventAttendanceMode',
+                        default  => 'https://schema.org/OfflineEventAttendanceMode',
+                    };
+                }
+
+                if (!empty($item['location'])) {
+                    if (!empty($item['attendanceMode'])) {
+                        if ($item['attendanceMode'] === 'online') {
+                            $thing['location'] = [
+                                '@type' => 'VirtualLocation',
+                                'url'   => $item['location']['streamUrl'] ?? '',
+                            ];
+                        } else {
+                            // address - add only used keys/values, ignore empty ones
+                            $address = array_filter([
+                                '@type'           => 'PostalAddress',
+                                'streetAddress'   => $item['location']['street']  ?? '',
+                                'postalCode'      => $item['location']['postalCode'] ?? '',
+                                'addressLocality' => $item['location']['city']    ?? '',
+                                'addressCountry'  => $item['location']['country'] ?? '',
+                            ], fn($v) => !empty($v));
+
+                            $thing['location'] = [
+                                '@type'   => 'Place',
+                                'name'    => $item['location']['name']    ?? '',
+                                'address' => $address,
+                            ];
+                        }
+                    } else {
+                        // address - add only used keys/values, ignore empty ones
+                        $address = array_filter([
+                            '@type'           => 'PostalAddress',
+                            'streetAddress'   => $item['location']['street']  ?? '',
+                            'postalCode'      => $item['location']['postalCode'] ?? '',
+                            'addressLocality' => $item['location']['city']    ?? '',
+                            'addressCountry'  => $item['location']['country'] ?? '',
+                        ], fn($v) => !empty($v));
+
+                        $thing['location'] = [
+                            '@type'   => 'Place',
+                            'name'    => $item['location']['name']    ?? '',
+                            'address' => $address,
+                        ];
+                    }
+                }
+
+                if (!empty($item['organizer'])) {
+
+                    $siteConfig = SiteConfig::current_site_config();
+
+                    // organizer - add only used keys/values, ignore empty ones
+                    $organizer = array_filter([
+                        '@type' => 'Organization',
+                        'name'  => $siteConfig->getOrganizationName(),
+                        'url'  => $siteConfig->getOrganisationURL(),
+                        'logo' => $siteConfig->getOrganizationLogoURL(),
+                        'email' => $siteConfig->getOrganizationContactPointEmail(),
+                        'telephone' => $siteConfig->getOrganizationContactPointPhone(),
+                        'employee' => [
+                            '@type' => 'Person',
+                            'name' => $item['organizer']['name'] ?? '',
+                            'jobTitle' => $item['organizer']['jobTitle'] ?? '',
+                            'telephone' => $item['organizer']['telephone'] ?? '',
+                            'email' => $item['organizer']['email'] ?? '',
+                            'image' => $item['organizer']['image'] ?? '',
+                        ]
+                    ], fn($v) => !empty($v));
+                    $thing['organizer'] = $organizer;
                 }
 
                 $element['item'] = $thing;
@@ -121,4 +218,26 @@ final class ItemListSchema implements SchemaProvider
 
         return $elements;
     }
+
+    // private function resolveLocation(): array
+    // {
+    //     if ($this->attendanceMode === 'online') {
+    //         return [
+    //             '@type' => 'VirtualLocation',
+    //             'url'   => $this->location['streamUrl'] ?? '',
+    //         ];
+    //     }
+
+    //     return [
+    //         '@type'   => 'Place',
+    //         'name'    => $this->location['name']    ?? '',
+    //         'address' => [
+    //             '@type'           => 'PostalAddress',
+    //             'streetAddress'   => $this->location['street']  ?? '',
+    //             'postalCode'      => $this->location['postalCode'] ?? '',
+    //             'addressLocality' => $this->location['city']    ?? '',
+    //             'addressCountry'  => $this->location['country'] ?? '',
+    //         ],
+    //     ];
+    // }
 }

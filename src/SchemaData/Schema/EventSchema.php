@@ -130,6 +130,7 @@ final class EventSchema implements SchemaProvider
             'address' => [
                 '@type'           => 'PostalAddress',
                 'streetAddress'   => $this->location['street']  ?? '',
+                'postalCode'      => $this->location['postalCode'] ?? '',
                 'addressLocality' => $this->location['city']    ?? '',
                 'addressCountry'  => $this->location['country'] ?? '',
             ],

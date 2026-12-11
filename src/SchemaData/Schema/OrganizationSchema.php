@@ -66,6 +66,7 @@ final class OrganizationSchema implements SchemaProvider
     * @param array<int, array<string, mixed>> $openingHoursSpecification OpeningHoursSpecification objects
     * @param array<int, mixed> $areaServed Area objects/strings
     * @param array<int, string> $knowsAbout Topic names
+    * @param array<int, SchemaProvider> $subOrganization e.g. LocalBusinessSchema objects (context: false)
      */
     public function __construct(
         private readonly string $name,
@@ -83,6 +84,7 @@ final class OrganizationSchema implements SchemaProvider
         private readonly array $sameAs = [],
         private readonly array $areaServed = [],
         private readonly array $knowsAbout = [],
+        private readonly array $subOrganization = [],
     ) {}
 
     public function getSchemaData(): array
@@ -94,9 +96,8 @@ final class OrganizationSchema implements SchemaProvider
             'url'      => $this->url,
         ];
 
-        if ($this->id !== '') {
-            $data['@id'] = $this->id;
-        }
+        // @id defaults to "<url>#organization" so other blocks (parentOrganization) can reference it
+        $data['@id'] = $this->id !== '' ? $this->id : $this->url . '#organization';
 
         if ($this->logoUrl !== '') {
             $data['logo'] = $this->logoUrl;
@@ -143,6 +144,13 @@ final class OrganizationSchema implements SchemaProvider
 
         if ($this->knowsAbout !== []) {
             $data['knowsAbout'] = $this->knowsAbout;
+        }
+
+        if ($this->subOrganization !== []) {
+            $data['subOrganization'] = array_values(array_filter(
+                array_map(fn(SchemaProvider $o) => $o->getSchemaData(), $this->subOrganization),
+                fn(array $d) => $d !== []
+            ));
         }
 
         return $data;

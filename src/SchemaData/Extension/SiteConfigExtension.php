@@ -13,6 +13,9 @@ class SiteConfigExtension  extends Extension
     private static $db = [
         'OrganizationName' => 'Varchar',
         'OrganisationDescription' => 'Text',
+        'OrganisationStreet' => 'Varchar',
+        'OrganisationPostalCode' => 'Varchar',
+        'OrganisationCity' => 'Varchar',
         'OrganisationURL' => 'Varchar',
         'OrganizationLogoURL' => 'Varchar',
         'OrganizationContactPointEmail' => 'Varchar',
@@ -79,6 +82,9 @@ class SiteConfigExtension  extends Extension
         $fields->addFieldsToTab('Root.SchemaData', [
             TextField::create('OrganizationName', 'Organization Name'),
             TextareaField::create('OrganisationDescription', 'Organization Description'),
+            TextField::create('OrganisationStreet', 'Organization Street'),
+            TextField::create('OrganisationPostalCode', 'Organization Postal Code'),
+            TextField::create('OrganisationCity', 'Organization City'),
             TextField::create('OrganisationURL', 'Organization URL'),
             TextField::create('OrganizationLogoURL', 'Organization Logo URL'),
             TextField::create('OrganizationContactPointEmail', 'Organization Contact Point Email'),
